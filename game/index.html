@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wordchain — the last-letter tile game</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #10121a; }
+  #stage {
+    position: absolute; left: 50%; top: 50%;
+    width: 960px; height: 640px;
+    transform-origin: center center;
+    background: #14161f; color: #f2f0e6;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    box-sizing: border-box; padding: 18px 24px;
+  }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header { display: flex; align-items: baseline; gap: 18px; border-bottom: 2px solid #2e3448; padding-bottom: 10px; }
+  header h1 { margin: 0; font-size: 30px; letter-spacing: 2px; color: #f2c94c; }
+  header h1 small { font-size: 13px; color: #9aa3b8; letter-spacing: 0; display: block; }
+  .stat { margin-left: auto; text-align: right; }
+  .stat b { font-size: 26px; }
+  .stat span { display: block; font-size: 11px; color: #9aa3b8; text-transform: uppercase; letter-spacing: 1px; }
+  .stat + .stat { margin-left: 0; }
+  #timer.low b { color: #ef6a5e; }
+  section { margin-top: 14px; }
+  [hidden] { display: none !important; }
+
+  /* Title / how-to-play */
+  #screen-title h2 { font-size: 26px; margin: 6px 0 4px; }
+  #screen-title p.lede { font-size: 17px; color: #c8cede; margin: 0 0 12px; }
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .rule { background: #1e2230; border: 1px solid #2e3448; border-radius: 10px; padding: 12px 14px; }
+  .rule b { color: #7fd4ff; font-size: 15px; }
+  .rule p { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: #d7dae4; }
+  .rule.twist { border-color: #f2c94c; }
+  .rule.twist b { color: #f2c94c; }
+  .start-row { margin-top: 16px; display: flex; align-items: center; gap: 16px; }
+  .controls { font-size: 13px; color: #9aa3b8; line-height: 1.6; }
+
+  button {
+    font: inherit; cursor: pointer; border: none; border-radius: 8px;
+    background: #f2c94c; color: #241f05; font-weight: 700; padding: 10px 22px; font-size: 16px;
+  }
+  button.ghost { background: #2e3448; color: #f2f0e6; font-weight: 600; padding: 8px 14px; font-size: 14px; }
+  button:disabled { opacity: 0.4; cursor: default; }
+
+  /* Play screen */
+  #chain { min-height: 96px; background: #1e2230; border: 1px solid #2e3448; border-radius: 10px; padding: 12px 14px; }
+  #chain .empty { color: #9aa3b8; font-size: 15px; }
+  .word-chip {
+    display: inline-block; background: #2e3448; border-radius: 8px; padding: 6px 10px;
+    font-size: 20px; font-weight: 700; letter-spacing: 1px; margin: 3px 2px; vertical-align: middle;
+  }
+  .word-chip .pts { font-size: 12px; color: #5fd68a; font-weight: 600; margin-left: 6px; }
+  .word-chip .tail { color: #f2c94c; }
+  .chain-arrow { color: #565e75; font-size: 20px; margin: 0 2px; vertical-align: middle; }
+  #hint { margin-top: 8px; font-size: 16px; }
+  #hint b { color: #f2c94c; font-size: 20px; }
+  #rack { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; min-height: 64px; }
+  .tile {
+    width: 56px; height: 60px; background: #f7f3e3; color: #23242e; border-radius: 8px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 28px; font-weight: 800; line-height: 1; cursor: pointer; border-bottom: 4px solid #c9c2a4;
+    user-select: none;
+  }
+  .tile small { font-size: 11px; font-weight: 700; color: #6b6a5e; margin-top: 4px; }
+  .tile.wild { background: #c9a7f5; border-bottom-color: #9a76d6; }
+  .tile.used { opacity: 0.35; }
+  #play-form { display: flex; gap: 10px; margin-top: 14px; }
+  #word-input {
+    flex: 1; font: inherit; font-size: 22px; letter-spacing: 3px; text-transform: uppercase;
+    background: #0e1017; color: #f2f0e6; border: 2px solid #2e3448; border-radius: 8px; padding: 10px 14px;
+    outline: none;
+  }
+  #word-input:focus { border-color: #f2c94c; }
+  #feedback { min-height: 26px; margin-top: 10px; font-size: 16px; }
+  #feedback.good { color: #5fd68a; }
+  #feedback.bad { color: #ef6a5e; }
+  #actions { display: flex; gap: 10px; margin-top: 6px; align-items: center; }
+  #actions .note { font-size: 13px; color: #9aa3b8; margin-left: auto; }
+
+  /* End screen */
+  #screen-over h2 { font-size: 30px; margin: 8px 0 4px; color: #f2c94c; }
+  #screen-over .final { font-size: 20px; margin: 4px 0 14px; }
+  #screen-over .final b { font-size: 34px; color: #5fd68a; }
+  .end-stats { display: flex; gap: 12px; }
+  .end-stat { background: #1e2230; border: 1px solid #2e3448; border-radius: 10px; padding: 12px 16px; }
+  .end-stat b { font-size: 24px; display: block; }
+  .end-stat span { font-size: 12px; color: #9aa3b8; text-transform: uppercase; letter-spacing: 1px; }
+  #screen-over .start-row { margin-top: 20px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <header>
+    <h1>WORDCHAIN<small>the last-letter tile game</small></h1>
+    <div class="stat" id="timer"><b>1:30</b><span>time left</span></div>
+    <div class="stat"><b id="score">0</b><span>score</span></div>
+    <div class="stat"><b id="chain-count">0</b><span>words</span></div>
+    <div class="stat"><b id="best">0</b><span>best</span></div>
+  </header>
+  <main>
+    <section id="screen-title">
+      <h2>Chain words. Spend letters. Don't run dry.</h2>
+      <p class="lede">A word game with a fuel tank: every word you play burns the letters it is made of.</p>
+      <div class="rules">
+        <div class="rule"><b>1 · Link the chain</b><p>Each word must start with the last letter of the word before it. <b>APPLE → ELEPHANT → TIGER…</b> The first word is free.</p></div>
+        <div class="rule"><b>2 · Spell it from your rack</b><p>You can only use the letter tiles in your rack. The purple ★ is wild — it stands for any letter, but scores 0.</p></div>
+        <div class="rule twist"><b>3 · The twist: your rack is fuel</b><p>A played word is gone from your rack — except its <b>last letter, which stays on the table as your link</b> — and you only draw back <b>length − 2</b> tiles. Long words pay more — but burn your fuel faster. When the rack runs dry, the chain stalls.</p></div>
+        <div class="rule"><b>4 · Score &amp; survive 90 seconds</b><p>Common letters 1 pt, rare letters up to 10. Words of 6+ letters earn +10, 8+ earn +25. Three 5+ letter words in a row: +15 flow bonus. Refresh your rack twice (−5 pts each).</p></div>
+      </div>
+      <div class="start-row">
+        <button id="start-btn">▶ Start chaining</button>
+        <div class="controls">Type a word + Enter, or click tiles to spell, then PLAY.<br>Refresh swaps your whole rack · Finish ends the round early.</div>
+      </div>
+    </section>
+
+    <section id="screen-play" hidden>
+      <div id="chain"><span class="empty">Your chain is empty — play any word to start it.</span></div>
+      <div id="hint">First word is free — any word from your rack.</div>
+      <div id="rack"></div>
+      <form id="play-form">
+        <input id="word-input" autocomplete="off" autocapitalize="characters" spellcheck="false"
+               maxlength="10" placeholder="TYPE A WORD…" aria-label="Word to play">
+        <button type="submit" id="play-btn">PLAY</button>
+      </form>
+      <div id="feedback"></div>
+      <div id="actions">
+        <button type="button" class="ghost" id="refresh-btn">↻ Refresh rack (−5)</button>
+        <button type="button" class="ghost" id="finish-btn">Finish round</button>
+        <span class="note">★ wild tile covers any letter · a new ★ arrives every 6 words</span>
+      </div>
+    </section>
+
+    <section id="screen-over" hidden>
+      <h2 id="over-heading">Time's up — chain complete!</h2>
+      <p class="final">Final score: <b id="final-score">0</b></p>
+      <div class="end-stats">
+        <div class="end-stat"><b id="end-words">0</b><span>words chained</span></div>
+        <div class="end-stat"><b id="end-longest">—</b><span>longest word</span></div>
+        <div class="end-stat"><b id="end-best">0</b><span>best score</span></div>
+      </div>
+      <div id="end-chain"></div>
+      <div class="start-row">
+        <button id="again-btn">↻ Play again</button>
+        <div class="controls">Tip: long words pay more but burn more tiles —<br>short words keep the chain alive.</div>
+      </div>
+    </section>
+  </main>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
